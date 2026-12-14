@@ -1,18 +1,16 @@
-name: Gold Hunter - Safe Test
+name: Gold Hunter - 24H Chart Monitor
 
 on:
   workflow_dispatch:
   schedule:
-    # 9:00 AM, 2:00 PM, 7:00 PM India time (UTC)
-    - cron: "30 3 * * *"
-    - cron: "30 8 * * *"
-    - cron: "30 13 * * *"
+    # Check the chart every 15 minutes, around the clock (UTC)
+    - cron: "*/15 * * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: gold-hunter-scheduled
+  group: gold-hunter-24h-monitor
   cancel-in-progress: false
 
 jobs:
@@ -23,13 +21,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Restore last posted signal state
+        uses: actions/cache/restore@v4
+        with:
+          path: .gold_hunter_state.json
+          key: gold-hunter-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gold-hunter-state-
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Generate XAU/USD signal (Square posting enabled)
+      - name: Check GOLD chart and post confirmed signal
         env:
           POST_TO_SQUARE: 'true'
           BINANCE_SQUARE_OPENAPI_KEY: ${{ secrets.BINANCE_SQUARE_OPENAPI_KEY }}
         run: python scripts/gold_hunter.py
+
+      - name: Save last posted signal state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .gold_hunter_state.json
+          key: gold-hunter-state-${{ github.run_id }}-${{ github.run_attempt }}
