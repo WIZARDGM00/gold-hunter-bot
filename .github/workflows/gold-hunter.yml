@@ -28,8 +28,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate XAU/USD signal (safe mode by default)
+      - name: Generate XAU/USD signal (Square posting enabled)
         env:
-          POST_TO_SQUARE: ${{ vars.POST_TO_SQUARE || 'false' }}
+          POST_TO_SQUARE: 'true'
           BINANCE_SQUARE_OPENAPI_KEY: ${{ secrets.BINANCE_SQUARE_OPENAPI_KEY }}
         run: python scripts/gold_hunter.py
