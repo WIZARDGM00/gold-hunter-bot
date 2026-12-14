@@ -1,0 +1,52 @@
+name: Gold Hunter - Safe Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 9:00 AM, 2:00 PM, 7:00 PM India time (UTC)
+    - cron: "30 3 * * *"
+    - cron: "30 8 * * *"
+    - cron: "30 13 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-gold-feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live XAU/USD spot feed (no posting)
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 'https://xaus.com/api/v1/spot?compact=1')"
+          echo "$response" > /tmp/xau.json
+
+          node <<'NODE'
+          const fs = require('fs');
+          const data = JSON.parse(fs.readFileSync('/tmp/xau.json', 'utf8'));
+          const price = Number(data.spot_usd_oz);
+          const state = data.data_state || {};
+          const updatedAt = Date.parse(data.updated_at || '');
+          const now = Date.now();
+          const age = Number(state.age_seconds);
+
+          if (!Number.isFinite(price) || price < 500 || price > 50000) {
+            throw new Error('Invalid XAU/USD price; refusing to continue.');
+          }
+          if (state.status !== 'fresh' || data.stale === true) {
+            throw new Error('Gold feed is not marked fresh; refusing to continue.');
+          }
+          if (!Number.isFinite(updatedAt) || now - updatedAt > 5 * 60 * 1000 || updatedAt > now + 60 * 1000) {
+            throw new Error('Price response timestamp is too old or invalid; refusing to continue.');
+          }
+          if (Number.isFinite(age) && age > 300) {
+            throw new Error('Gold quote age exceeds 5 minutes; refusing to continue.');
+          }
+
+          console.log('TEST MODE: Gold feed validation passed.');
+          console.log('XAU/USD spot (USD per troy ounce):', price);
+          console.log('Feed status:', state.status);
+          console.log('Quote time:', state.as_of || data.updated_at);
+          console.log('No trading signal was generated and nothing was posted to Binance Square.');
+          NODE
