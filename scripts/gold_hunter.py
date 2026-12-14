@@ -30,7 +30,9 @@ def require_fresh(payload, label, max_age=1800):
 
 def candles(interval, period):
     data = get_json(f"{BASE}/chart?symbol=xau&range={period}&interval={interval}")
-    require_fresh(data, f"{interval} candles", 3600)
+    state = data.get("data_state") or {}
+    if state.get("status") != "fresh":
+        raise RuntimeError(f"{interval} candles feed is not fresh: {state.get('status')}")
     pts = data.get("points") or []
     out = []
     for p in pts:
@@ -44,6 +46,14 @@ def candles(interval, period):
     out.sort(key=lambda x: x["t"])
     if len(out) < 60:
         raise RuntimeError(f"Not enough {interval} candles: {len(out)}")
+    # Chart responses may omit updated_at; validate freshness using the
+    # timestamp of the newest candle instead. Candle timestamps are Unix seconds.
+    latest_age = datetime.now(timezone.utc).timestamp() - out[-1]["t"]
+    max_age = 7200 if interval == "1h" else 3600
+    if latest_age < -300 or latest_age > max_age:
+        raise RuntimeError(
+            f"{interval} latest candle is outside freshness limit ({latest_age:.0f}s old)"
+        )
     return out
 
 def aggregate_4h(hourly):
