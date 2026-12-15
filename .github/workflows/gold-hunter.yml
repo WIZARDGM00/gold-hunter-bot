@@ -3,8 +3,8 @@ name: Gold Hunter - 24H Chart Monitor
 on:
   workflow_dispatch:
   schedule:
-    # Check the chart every 15 minutes, around the clock (UTC)
-    - cron: "*/15 * * * *"
+    # Run every 15 minutes, offset from common quarter-hour load peaks (UTC)
+    - cron: "7,22,37,52 * * * *"
 
 permissions:
   contents: read
